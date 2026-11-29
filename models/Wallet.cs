@@ -1,12 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-public enum PointType
-{
-    Cash = 1,
-    Merit = 2,
-    Reward = 3
-}
-
+public enum PointType { Cash = 1, Merit = 2, Reward = 3 }
 public enum TopUpStatus { Pending = 1, Paid = 2, Expired = 3, Failed = 4 }
 public enum WithdrawalStatus { Pending = 1, Processing = 2, Completed = 3, Failed = 4, Cancelled = 5 }
 
@@ -21,9 +15,9 @@ public enum WalletTransactionType
     TopUp = 1,              // Xendit payment -> cash points (+)
     Withdrawal = 2,         // cash points -> payout (-)
     WithdrawalRefund = 3,   // failed payout returned (+)
-    ReservationHold = 4,    // reservation fee locked (-)
-    ReservationRelease = 5, // reservation returned (+)
-    ReservationForfeit = 6, // reservation consumed, not returned (no balance change, finalizes hold)
+    BidBond = 4,            // reservation fee locked (-)
+    BidBondRelease = 5,     // reservation returned (+)
+    BidBondForfeit = 6,     // reservation consumed, not returned (no balance change, finalizes hold)
     MeritEarned = 7,        // merit awarded (+)
     MeritExpired = 8,       // optional (-)
     Adjustment = 9          // admin correction (+/-)
