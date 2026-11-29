@@ -12,9 +12,9 @@ namespace biddingServer.services.wallet
 {
     public interface IWalletService
     {
-        Task<Wallet> GetOrCreateAsync(int userId);
-        Task<WalletTransaction> ApplyAsync(
-            Wallet wallet,
+        Task<WalletModel> GetOrCreateAsync(int userId);
+        Task<WalletTransactionModel> ApplyAsync(
+            WalletModel wallet,
             WalletTransactionType type,
             PointType pointType,
             decimal amount,
@@ -33,13 +33,13 @@ namespace biddingServer.services.wallet
         Task<WalletBalanceCheckDTO> CanAffordAsync(int userId, decimal requiredCash, decimal requiredMerit);
         Task<bool> CreditMeritAsync(int userId, decimal merit, string description, string? referenceType = null, Guid? referenceId = null, string? idempotencyKey = null);
         Task<bool> DebitCashAsync(int userId, decimal amount, string description, string? referenceType = null, Guid? referenceId = null, string? idempotencyKey = null);
-        Task<ReservationHold> HoldReservationAsync(Guid walletId, Guid auctionId, decimal feeCashPoints);
+        Task<BidBondModel> HoldReservationAsync(Guid walletId, Guid auctionId, decimal feeCashPoints);
         Task ReleaseReservationAsync(Guid holdId);
         Task ForfeitReservationAsync(Guid holdId);
         Task GrantMeritAsync(Guid walletId, decimal meritAmount, string source, Guid? referenceId = null);
         Task<List<TopUpCompleteResponseDTO>> GetTopUpsAsync(int userId, DateTime? before = null, int limit = 20);
         Task<TopUpCompleteResponseDTO?> VerifyTopUpAsync(int userId, Guid topUpId, CancellationToken ct = default);
-        Task<WalletTopUp?> CreditTopUpAsync(Guid topUpId, decimal paidAmount, string invoiceId, CancellationToken ct = default);
+        Task<WalletTopUpModel?> CreditTopUpAsync(Guid topUpId, decimal paidAmount, string invoiceId, CancellationToken ct = default);
     }
     public record TopUpVerifyResult
     (
@@ -65,13 +65,13 @@ namespace biddingServer.services.wallet
         }
         private string ProtectAccountNumber(string plain) => _protector.Protect(plain);
         private string UnprotectAccountNumber(string cipher) => _protector.Unprotect(cipher);
-        public async Task<Wallet> GetOrCreateAsync(int userId)
+        public async Task<WalletModel> GetOrCreateAsync(int userId)
         {
             var wallet = await _context.Wallets.FirstOrDefaultAsync(w => w.UserId == userId);
             if (wallet != null) return wallet;
             try
             {
-                wallet = new Wallet
+                wallet = new WalletModel
                 {
                     Id = Guid.NewGuid(),
                     UserId = userId,
@@ -91,8 +91,8 @@ namespace biddingServer.services.wallet
                 return await _context.Wallets.FirstAsync(w => w.UserId == userId);
             }
         }
-        public async Task<WalletTransaction> ApplyAsync(
-            Wallet wallet,
+        public async Task<WalletTransactionModel> ApplyAsync(
+            WalletModel wallet,
             WalletTransactionType type,
             PointType pointType,
             decimal amount,
@@ -126,7 +126,7 @@ namespace biddingServer.services.wallet
             }
             wallet.UpdatedAt = DateTime.UtcNow;
 
-            var tx = new WalletTransaction
+            var tx = new WalletTransactionModel
             {
                 Id = Guid.NewGuid(),
                 WalletId = wallet.Id,
@@ -255,7 +255,7 @@ namespace biddingServer.services.wallet
                 failureUrl
             );
 
-            var topUp = new WalletTopUp
+            var topUp = new WalletTopUpModel
             {
                 Id = Guid.NewGuid(),
                 WalletId = wallet.Id,
@@ -298,7 +298,7 @@ namespace biddingServer.services.wallet
             var netAmount = dto.Amount - fee;
 
             var xenditRef = $"withdrawal:{Guid.NewGuid():N}";
-            var withdrawal = new WalletWithdrawal
+            var withdrawal = new WalletWithdrawalModel
             {
                 Id = Guid.NewGuid(),
                 WalletId = wallet.Id,
@@ -373,7 +373,7 @@ namespace biddingServer.services.wallet
             }
             catch { return false; }
         }
-        public async Task<ReservationHold> HoldReservationAsync(Guid walletId, Guid auctionId, decimal feeCashPoints)
+        public async Task<BidBondModel> HoldReservationAsync(Guid walletId, Guid auctionId, decimal feeCashPoints)
         {
             return await WithRetry(async () =>
             {
@@ -390,7 +390,7 @@ namespace biddingServer.services.wallet
                 if (wallet.CashPoints < cashToUse) throw new InvalidOperationException("Insufficient cash points.");
                 if (wallet.MeritPoints < meritToUse) throw new InvalidOperationException("Insufficient merit points.");
 
-                var hold = new ReservationHold
+                var hold = new BidBondModel
                 {
                     Id = Guid.NewGuid(),
                     WalletId = walletId,
@@ -398,7 +398,7 @@ namespace biddingServer.services.wallet
                     CashAmount = cashToUse,
                     MeritAmount = meritToUse,
                     MeritRate = WalletRatio.MeritPerCashPoint,
-                    Status = ReservationHoldStatus.Held,
+                    Status = BondHoldStatus.Held,
                     CreatedAt = DateTime.UtcNow
                 };
 
@@ -410,7 +410,7 @@ namespace biddingServer.services.wallet
                 if (meritToUse > 0)
                     await ApplyAsync(wallet, WalletTransactionType.ReservationHold, PointType.Merit, -meritToUse, holdMeritKey, "Reservation", hold.Id, $"Reservation hold for auction {auctionId}", meritRate: WalletRatio.MeritPerCashPoint);
 
-                _context.ReservationHolds.Add(hold);
+                _context.BidBonds.Add(hold);
                 await _context.SaveChangesAsync();
                 return hold;
             });
@@ -419,9 +419,9 @@ namespace biddingServer.services.wallet
         {
             await WithRetryAsync(async () =>
             {
-                var hold = await _context.ReservationHolds.FirstAsync(h => h.Id == holdId);
+                var hold = await _context.BidBonds.FirstAsync(h => h.Id == holdId);
 
-                if (hold.Status != ReservationHoldStatus.Held)
+                if (hold.Status != BondHoldStatus.Held)
                     throw new InvalidOperationException($"Hold is not in Held status: {hold.Status}");
 
                 var wallet = await _context.Wallets.FirstAsync(w => w.Id == hold.WalletId);
@@ -433,7 +433,7 @@ namespace biddingServer.services.wallet
                 if (hold.MeritAmount > 0)
                     await ApplyAsync(wallet, WalletTransactionType.ReservationRelease, PointType.Merit, hold.MeritAmount, releaseMeritKey, "Reservation", hold.Id, $"Reservation release for auction {hold.AuctionId}", meritRate: hold.MeritRate);
 
-                hold.Status = ReservationHoldStatus.Released;
+                hold.Status = BondHoldStatus.Released;
                 hold.ResolvedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
             });
@@ -442,9 +442,9 @@ namespace biddingServer.services.wallet
         {
             await WithRetryAsync(async () =>
             {
-                var hold = await _context.ReservationHolds.FirstAsync(h => h.Id == holdId);
+                var hold = await _context.BidBonds.FirstAsync(h => h.Id == holdId);
 
-                if (hold.Status != ReservationHoldStatus.Held)
+                if (hold.Status != BondHoldStatus.Held)
                     throw new InvalidOperationException($"Hold is not in Held status: {hold.Status}");
 
                 var wallet = await _context.Wallets.FirstAsync(w => w.Id == hold.WalletId);
@@ -457,7 +457,7 @@ namespace biddingServer.services.wallet
                 if (hold.MeritAmount > 0)
                     await ApplyAsync(wallet, WalletTransactionType.ReservationForfeit, PointType.Merit, 0, forfeitMeritKey, "Reservation", hold.Id, $"Reservation forfeited for auction {hold.AuctionId}", meritRate: hold.MeritRate);
 
-                hold.Status = ReservationHoldStatus.Forfeited;
+                hold.Status = BondHoldStatus.Forfeited;
                 hold.ResolvedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
             });
@@ -507,7 +507,7 @@ namespace biddingServer.services.wallet
                 }
             }
         }
-        public async Task<WalletTopUp?> CreditTopUpAsync(Guid topUpId, decimal paidAmount, string invoiceId, CancellationToken ct = default)
+        public async Task<WalletTopUpModel?> CreditTopUpAsync(Guid topUpId, decimal paidAmount, string invoiceId, CancellationToken ct = default)
         {
             for (var attempt = 1; ; attempt++)
             {
