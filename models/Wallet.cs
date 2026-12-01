@@ -143,9 +143,9 @@ public class BidBondModel
     public Guid WalletId { get; set; }
     public Guid AuctionId { get; set; }              // or BidId, whichever you reserve against
 
-    public decimal CashAmount { get; set; }
-    public decimal MeritAmount { get; set; }
-    public decimal MeritRate { get; set; }           // snapshot at hold time
+    public PointType PointType { get; set; }        // copied from the room at hold time
+    public decimal Amount { get; set; }
+    public decimal? MeritRate { get; set; }         // only when PointType == Merit
 
     public BondHoldStatus Status { get; set; } // Held, Released, Forfeited
     public DateTime CreatedAt { get; set; }

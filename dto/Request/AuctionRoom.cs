@@ -18,11 +18,13 @@ namespace DTO.Request.AuctionRoom
         public int Status { get; set; } = 0;
         public int Visibility { get; set; } = 0;
         public List<AuctionRoomProductRequestDTO> RoomProducts { get; set; } = new();
+        public PointType? BondPointType { get; set; }
+        public decimal? BondAmount { get; set; }
     }
     public class SubscribeAuctionRoomRequestDTO
     {
         [Required]
-        public int RoomId { get; set;}
+        public int RoomId { get; set; }
     }
     public class JoinAuctionRoomRequestDTO
     {

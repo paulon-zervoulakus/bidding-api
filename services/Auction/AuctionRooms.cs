@@ -42,7 +42,7 @@ public class AuctionRoomService : IAuctionRoomService
             .Include(r => r.Host)
             .Include(r => r.Members)
             .Include(r => r.AuctionRoomProducts)
-            .Where(r => r.Id == roomId )
+            .Where(r => r.Id == roomId)
             .Select(r => new AuctionRoomResponseDTO
             {
                 Id = r.Id,
@@ -108,7 +108,8 @@ public class AuctionRoomService : IAuctionRoomService
             }).FirstOrDefaultAsync();
 
             return room ?? new AuctionRoomResponseDTO();
-        }catch(Exception ex)
+        }
+        catch (Exception ex)
         {
             Console.WriteLine(ex);
             return new AuctionRoomResponseDTO();
@@ -120,7 +121,7 @@ public class AuctionRoomService : IAuctionRoomService
         .Include(r => r.Host)
         .Include(r => r.Members)
         .Include(r => r.AuctionRoomProducts)
-        .Where(r => r.HostId == userId )
+        .Where(r => r.HostId == userId)
         .Select(r => new AuctionRoomResponseDTO
         {
             Id = r.Id,
@@ -133,6 +134,8 @@ public class AuctionRoomService : IAuctionRoomService
             Visibility = r.Visibility,
             CreatedAt = r.CreatedAt,
             MemberCount = r.Members != null ? r.Members.Count : 0,
+            BondPointType = r.BondPointType,
+            BondAmount = r.BondAmount,
             Members = r.Members != null ? r.Members.Select(m => new AuctionRoomMemberResponseDTO
             {
                 UserId = m.Id,
@@ -186,12 +189,14 @@ public class AuctionRoomService : IAuctionRoomService
             Status = r.Status,
             Visibility = r.Visibility,
             CreatedAt = r.CreatedAt,
+            BondPointType = r.BondPointType,
+            BondAmount = r.BondAmount,
             MemberCount = r.Members != null ? r.Members.Count : 0,
             Members = r.Members == null ? null : r.Members.Select(rm => new AuctionRoomMemberResponseDTO
             {
                 UserId = rm.UserId,
-                UserName = rm.User == null ? "": rm.User.UserName,
-                Email = rm.User == null ? "": rm.User.Email,
+                UserName = rm.User == null ? "" : rm.User.UserName,
+                Email = rm.User == null ? "" : rm.User.Email,
                 JoinedAt = rm.JoinedAt
             }).ToList(),
             RoomProducts = r.AuctionRoomProducts == null ? null : r.AuctionRoomProducts.Select(rp => new AuctionRoomProductResponseDTO
@@ -266,24 +271,26 @@ public class AuctionRoomService : IAuctionRoomService
             Status = room.Status,
             Visibility = room.Visibility,
             CreatedAt = room.CreatedAt,
+            BondPointType = room.BondPointType,
+            BondAmount = room.BondAmount,
             MemberCount = room.Members != null ? room.Members.Count : 0,
             Members = room.Members == null ? null : room.Members.Select(rm => new AuctionRoomMemberResponseDTO
             {
                 UserId = rm.UserId,
-                UserName = rm.User == null ? "": rm.User.UserName,
-                Email = rm.User == null ? "": rm.User.Email,
+                UserName = rm.User == null ? "" : rm.User.UserName,
+                Email = rm.User == null ? "" : rm.User.Email,
                 JoinedAt = rm.JoinedAt
             }).ToList(),
             RoomProducts = room.AuctionRoomProducts == null ? null : room.AuctionRoomProducts.Select(rp => new AuctionRoomProductResponseDTO
             {
-                    ProductId = rp.ProductId,
-                    LastBidPrice = rp.LastBidPrice,
-                    StartingBidPrice = rp.StartingBidPrice,
-                    MinimumBidIncrement = rp.MinimumBidIncrement,
-                    StartingBidTime = rp.StartingBidTime,
-                    EndBidTime = rp.EndBidTime,
-                    NumberOfBids = rp.NumberOfBids,
-                    CurrentHighBidder = rp.CurrentHighBidder,
+                ProductId = rp.ProductId,
+                LastBidPrice = rp.LastBidPrice,
+                StartingBidPrice = rp.StartingBidPrice,
+                MinimumBidIncrement = rp.MinimumBidIncrement,
+                StartingBidTime = rp.StartingBidTime,
+                EndBidTime = rp.EndBidTime,
+                NumberOfBids = rp.NumberOfBids,
+                CurrentHighBidder = rp.CurrentHighBidder,
                 ProductDetails = rp.Product == null ? null : new ProductResponseDTO
                 {
                     Id = rp.Product.Id,
@@ -342,8 +349,8 @@ public class AuctionRoomService : IAuctionRoomService
                 Members = r.Members == null ? null : r.Members.Select(rm => new AuctionRoomMemberResponseDTO
                 {
                     UserId = rm.UserId,
-                    UserName = rm.User == null ? "": rm.User.UserName,
-                    Email = rm.User == null ? "": rm.User.Email,
+                    UserName = rm.User == null ? "" : rm.User.UserName,
+                    Email = rm.User == null ? "" : rm.User.Email,
                     JoinedAt = rm.JoinedAt
                 }).ToList(),
                 RoomProducts = r.AuctionRoomProducts == null ? null : r.AuctionRoomProducts.Select(rp => new AuctionRoomProductResponseDTO
@@ -402,7 +409,7 @@ public class AuctionRoomService : IAuctionRoomService
             var toRemove = links?
                 .Where(l => !dto.RoomProducts.Any(p => p.ProductId == l.ProductId))
                 .ToList();
-            if(toRemove is not null) _context.RemoveRange(toRemove);
+            if (toRemove is not null) _context.RemoveRange(toRemove);
 
             foreach (var item in dto.RoomProducts)
             {
@@ -439,6 +446,8 @@ public class AuctionRoomService : IAuctionRoomService
             existingRoom.HostId = userId;
             existingRoom.Status = RoomStatusEnum.Active;
             existingRoom.Visibility = (RoomVisibilityEnum)dto.Visibility;
+            existingRoom.BondPointType = dto.BondPointType;
+            existingRoom.BondAmount = dto.BondAmount;
 
         }
         else
@@ -455,6 +464,8 @@ public class AuctionRoomService : IAuctionRoomService
                 Status = RoomStatusEnum.Active,
                 Visibility = RoomVisibilityEnum.Private,
                 CreatedAt = DateTime.UtcNow,
+                BondPointType = dto.BondPointType,
+                BondAmount = dto.BondAmount,
                 AuctionRoomProducts = dto.RoomProducts
                     .DistinctBy(p => p.ProductId)
                     .Select(p => new AuctionRoomProductModel
@@ -475,7 +486,7 @@ public class AuctionRoomService : IAuctionRoomService
 
         var _room = await ExistingAuctionRoom(roomId);
 
-        if(_room == null) return new ConflictObjectResult("Something went wrong on saving");
+        if (_room == null) return new ConflictObjectResult("Something went wrong on saving");
 
         return new AuctionRoomResponseDTO
         {
@@ -487,12 +498,14 @@ public class AuctionRoomService : IAuctionRoomService
             Status = _room.Status,
             Visibility = _room.Visibility,
             CreatedAt = _room.CreatedAt,
+            BondPointType = _room.BondPointType,
+            BondAmount = _room.BondAmount,
             MemberCount = _room.Members != null ? _room.Members.Count : 0,
             Members = _room.Members == null ? null : _room.Members.Select(rm => new AuctionRoomMemberResponseDTO
             {
                 UserId = rm.UserId,
-                UserName = rm.User == null ? "": rm.User.UserName,
-                Email = rm.User == null ? "": rm.User.Email,
+                UserName = rm.User == null ? "" : rm.User.UserName,
+                Email = rm.User == null ? "" : rm.User.Email,
                 JoinedAt = rm.JoinedAt
             }).ToList(),
             RoomProducts = _room.AuctionRoomProducts != null ? _room.AuctionRoomProducts
@@ -637,12 +650,14 @@ public class AuctionRoomService : IAuctionRoomService
                 Status = r.Status,
                 Visibility = r.Visibility,
                 CreatedAt = r.CreatedAt,
+                BondPointType = r.BondPointType,
+                BondAmount = r.BondAmount,
                 MemberCount = r.Members != null ? r.Members.Count : 0,
                 Members = r.Members == null ? null : r.Members.Select(rm => new AuctionRoomMemberResponseDTO
                 {
                     UserId = rm.UserId,
-                    UserName = rm.User == null ? "": rm.User.UserName,
-                    Email = rm.User == null ? "": rm.User.Email,
+                    UserName = rm.User == null ? "" : rm.User.UserName,
+                    Email = rm.User == null ? "" : rm.User.Email,
                     JoinedAt = rm.JoinedAt
                 }).ToList(),
                 RoomProducts = r.AuctionRoomProducts == null ? null : r.AuctionRoomProducts.Select(rp => new AuctionRoomProductResponseDTO

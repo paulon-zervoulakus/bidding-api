@@ -1,10 +1,7 @@
-using biddingServer.Models;
 using DTO.Request.Wallet;
 using DTO.Response.Wallet;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using System.Runtime.CompilerServices;
 
 using biddingServer.services.xendit;
 
@@ -395,8 +392,7 @@ namespace biddingServer.services.wallet
                     Id = Guid.NewGuid(),
                     WalletId = walletId,
                     AuctionId = auctionId,
-                    CashAmount = cashToUse,
-                    MeritAmount = meritToUse,
+                    Amount = cashToUse,
                     MeritRate = WalletRatio.MeritPerCashPoint,
                     Status = BondHoldStatus.Held,
                     CreatedAt = DateTime.UtcNow
@@ -406,9 +402,9 @@ namespace biddingServer.services.wallet
                 var holdMeritKey = $"hold:{hold.Id}:merit";
 
                 if (cashToUse > 0)
-                    await ApplyAsync(wallet, WalletTransactionType.ReservationHold, PointType.Cash, -cashToUse, holdCashKey, "Reservation", hold.Id, $"Reservation hold for auction {auctionId}");
+                    await ApplyAsync(wallet, WalletTransactionType.BidBond, PointType.Cash, -cashToUse, holdCashKey, "Reservation", hold.Id, $"Reservation hold for auction {auctionId}");
                 if (meritToUse > 0)
-                    await ApplyAsync(wallet, WalletTransactionType.ReservationHold, PointType.Merit, -meritToUse, holdMeritKey, "Reservation", hold.Id, $"Reservation hold for auction {auctionId}", meritRate: WalletRatio.MeritPerCashPoint);
+                    await ApplyAsync(wallet, WalletTransactionType.BidBond, PointType.Merit, -meritToUse, holdMeritKey, "Reservation", hold.Id, $"Reservation hold for auction {auctionId}", meritRate: WalletRatio.MeritPerCashPoint);
 
                 _context.BidBonds.Add(hold);
                 await _context.SaveChangesAsync();
@@ -428,10 +424,10 @@ namespace biddingServer.services.wallet
                 var releaseCashKey = $"release:{hold.Id}:cash";
                 var releaseMeritKey = $"release:{hold.Id}:merit";
 
-                if (hold.CashAmount > 0)
-                    await ApplyAsync(wallet, WalletTransactionType.ReservationRelease, PointType.Cash, hold.CashAmount, releaseCashKey, "Reservation", hold.Id, $"Reservation release for auction {hold.AuctionId}");
-                if (hold.MeritAmount > 0)
-                    await ApplyAsync(wallet, WalletTransactionType.ReservationRelease, PointType.Merit, hold.MeritAmount, releaseMeritKey, "Reservation", hold.Id, $"Reservation release for auction {hold.AuctionId}", meritRate: hold.MeritRate);
+                if (hold.PointType == PointType.Cash)
+                    await ApplyAsync(wallet, WalletTransactionType.BidBondRelease, PointType.Cash, hold.Amount, releaseCashKey, "Reservation", hold.Id, $"Reservation release for auction {hold.AuctionId}");
+                if (hold.PointType == PointType.Merit)
+                    await ApplyAsync(wallet, WalletTransactionType.BidBondRelease, PointType.Merit, hold.Amount, releaseMeritKey, "Reservation", hold.Id, $"Reservation release for auction {hold.AuctionId}", meritRate: hold.MeritRate);
 
                 hold.Status = BondHoldStatus.Released;
                 hold.ResolvedAt = DateTime.UtcNow;
@@ -452,10 +448,10 @@ namespace biddingServer.services.wallet
                 var forfeitMeritKey = $"forfeit:{hold.Id}:merit";
 
                 // No balance change (amount = 0), but record forfeit in ledger
-                if (hold.CashAmount > 0)
-                    await ApplyAsync(wallet, WalletTransactionType.ReservationForfeit, PointType.Cash, 0, forfeitCashKey, "Reservation", hold.Id, $"Reservation forfeited for auction {hold.AuctionId}");
-                if (hold.MeritAmount > 0)
-                    await ApplyAsync(wallet, WalletTransactionType.ReservationForfeit, PointType.Merit, 0, forfeitMeritKey, "Reservation", hold.Id, $"Reservation forfeited for auction {hold.AuctionId}", meritRate: hold.MeritRate);
+                if (hold.PointType == PointType.Cash)
+                    await ApplyAsync(wallet, WalletTransactionType.BidBondForfeit, PointType.Cash, 0, forfeitCashKey, "Reservation", hold.Id, $"Reservation forfeited for auction {hold.AuctionId}");
+                if (hold.PointType == PointType.Merit)
+                    await ApplyAsync(wallet, WalletTransactionType.BidBondForfeit, PointType.Merit, 0, forfeitMeritKey, "Reservation", hold.Id, $"Reservation forfeited for auction {hold.AuctionId}", meritRate: hold.MeritRate);
 
                 hold.Status = BondHoldStatus.Forfeited;
                 hold.ResolvedAt = DateTime.UtcNow;

@@ -84,9 +84,12 @@ public class ApplicationDbContext : DbContext
         });
         modelBuilder.Entity<BidBondModel>(e =>
         {
-            e.Property(r => r.CashAmount).HasColumnType("decimal(18,2)");
-            e.Property(r => r.MeritAmount).HasColumnType("decimal(18,2)");
+            e.Property(r => r.Amount).HasColumnType("decimal(18,2)");
             e.Property(r => r.MeritRate).HasColumnType("decimal(18,2)");
         });
+        modelBuilder.Entity<AuctionRoomModel>().ToTable(t => t.HasCheckConstraint(
+            "CK_AuctionRoom_Bond",
+            "(BondPointType IS NULL AND BondAmount IS NULL) OR (BondPointType IS NOT NULL AND BondAmount > 0)"));
+        modelBuilder.Entity<AuctionRoomModel>().Property(x => x.BondAmount).HasColumnType("decimal(18,2)");
     }
 }

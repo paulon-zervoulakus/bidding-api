@@ -20,6 +20,8 @@ namespace DTO.Response.AuctionRoom
         public int MemberCount { get; set; }
         public List<AuctionRoomMemberResponseDTO>? Members { get; set; }
         public List<AuctionRoomProductResponseDTO>? RoomProducts { get; set; }
+        public PointType? BondPointType { get; set; }
+        public decimal? BondAmount { get; set; }
     }
 
     public class AuctionRoomMemberResponseDTO
