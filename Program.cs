@@ -32,6 +32,13 @@ string uiHost = builder.Configuration["UI_HOST"] ?? "localhost";
 
 builder.Services.AddSignalR();
 
+builder.Configuration.Sources.Clear();
+builder.Configuration
+    .SetBasePath(Directory.GetCurrentDirectory()) // Ensure it's looking in the correct directory
+    .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true) // Load the base configuration of Editor Service
+    .AddEnvironmentVariables()
+    .AddCommandLine(args); // Load command-line args
+
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
 {
     string connString = $"Server={dbHost},{dbPort};Database={dbName};User Id={dbUserId};Password={dbPassword};TrustServerCertificate=True;";
@@ -129,6 +136,7 @@ builder.Services.AddSingleton<IHelperService, HelperService>();
 
 builder.Services.AddSingleton<ISignalRTokenValidator, SignalRTokenValidate>();
 builder.Services.AddSignalR(options => options.AddFilter<SignalRTokenFilter>());
+// builder.Services.AddSignalR(options => options.AddFilter<RoomBondFilter>());
 
 var app = builder.Build();
 
