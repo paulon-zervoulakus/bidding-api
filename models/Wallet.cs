@@ -141,7 +141,7 @@ public class BidBondModel
 {
     public Guid Id { get; set; }
     public Guid WalletId { get; set; }
-    public Guid AuctionId { get; set; }              // or BidId, whichever you reserve against
+    public int AuctionId { get; set; }              // or BidId, whichever you reserve against
 
     public PointType PointType { get; set; }        // copied from the room at hold time
     public decimal Amount { get; set; }

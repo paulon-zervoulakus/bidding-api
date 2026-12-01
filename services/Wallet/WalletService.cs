@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 using biddingServer.services.xendit;
+using Microsoft.AspNetCore.SignalR;
 
 namespace biddingServer.services.wallet
 {
@@ -30,13 +31,14 @@ namespace biddingServer.services.wallet
         Task<WalletBalanceCheckDTO> CanAffordAsync(int userId, decimal requiredCash, decimal requiredMerit);
         Task<bool> CreditMeritAsync(int userId, decimal merit, string description, string? referenceType = null, Guid? referenceId = null, string? idempotencyKey = null);
         Task<bool> DebitCashAsync(int userId, decimal amount, string description, string? referenceType = null, Guid? referenceId = null, string? idempotencyKey = null);
-        Task<BidBondModel> HoldReservationAsync(Guid walletId, Guid auctionId, decimal feeCashPoints);
+        Task<BidBondModel> HoldReservationAsync(Guid walletId, int auctionId, decimal feeCashPoints);
         Task ReleaseReservationAsync(Guid holdId);
         Task ForfeitReservationAsync(Guid holdId);
         Task GrantMeritAsync(Guid walletId, decimal meritAmount, string source, Guid? referenceId = null);
         Task<List<TopUpCompleteResponseDTO>> GetTopUpsAsync(int userId, DateTime? before = null, int limit = 20);
         Task<TopUpCompleteResponseDTO?> VerifyTopUpAsync(int userId, Guid topUpId, CancellationToken ct = default);
         Task<WalletTopUpModel?> CreditTopUpAsync(Guid topUpId, decimal paidAmount, string invoiceId, CancellationToken ct = default);
+        Task<bool> HasValidBondAsync(int userId, int roomId, int roomProductId, CancellationToken ct = default);
     }
     public record TopUpVerifyResult
     (
@@ -370,7 +372,7 @@ namespace biddingServer.services.wallet
             }
             catch { return false; }
         }
-        public async Task<BidBondModel> HoldReservationAsync(Guid walletId, Guid auctionId, decimal feeCashPoints)
+        public async Task<BidBondModel> HoldReservationAsync(Guid walletId, int auctionId, decimal feeCashPoints)
         {
             return await WithRetry(async () =>
             {
@@ -630,6 +632,24 @@ namespace biddingServer.services.wallet
                 default: // PENDING
                     return defaultTopUpResponse;
             }
+        }
+        public async Task<bool> HasValidBondAsync(int userId, int roomId, int roomProductId, CancellationToken ct = default)
+        {
+            var room = await _context.AuctionRooms.AsNoTracking()
+                .Where(r => r.Id == roomId)
+                .Select(r => new { r.BondPointType })
+                .FirstOrDefaultAsync(ct);
+
+            if (room is null) throw new HubException("Room not found.");
+            if (room.BondPointType is null) return true;
+
+            // Check if the user has a valid bond for the given room product
+            var hasBond = await _context.BidBonds.AnyAsync(b =>
+                b.AuctionId == roomId &&
+                b.Status == BondHoldStatus.Held &&
+                _context.Wallets.Any(w => w.Id == b.WalletId && w.UserId == userId), ct);
+
+            return hasBond;
         }
     }
 }

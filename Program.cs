@@ -136,6 +136,7 @@ builder.Services.AddSingleton<IHelperService, HelperService>();
 
 builder.Services.AddSingleton<ISignalRTokenValidator, SignalRTokenValidate>();
 builder.Services.AddSignalR(options => options.AddFilter<SignalRTokenFilter>());
+// builder.Services.AddSignalR(options => options.AddFilter<RoomBondFilter>());
 
 var app = builder.Build();
 

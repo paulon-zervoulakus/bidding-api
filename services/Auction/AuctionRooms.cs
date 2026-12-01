@@ -55,6 +55,8 @@ public class AuctionRoomService : IAuctionRoomService
                 Visibility = r.Visibility,
                 CreatedAt = r.CreatedAt,
                 MemberCount = r.Members != null ? r.Members.Count : 0,
+                BondAmount = r.BondAmount,
+                BondPointType = r.BondPointType,
                 Members = r.Members != null ? r.Members.Select(m => new AuctionRoomMemberResponseDTO
                 {
                     UserId = m.Id,
@@ -446,8 +448,16 @@ public class AuctionRoomService : IAuctionRoomService
             existingRoom.HostId = userId;
             existingRoom.Status = RoomStatusEnum.Active;
             existingRoom.Visibility = (RoomVisibilityEnum)dto.Visibility;
-            existingRoom.BondPointType = dto.BondPointType;
-            existingRoom.BondAmount = dto.BondAmount;
+            if (dto.BondPointType is not null && dto.BondAmount is not null)
+            {
+                existingRoom.BondPointType = dto.BondPointType;
+                existingRoom.BondAmount = dto.BondAmount;
+            }
+            else
+            {
+                existingRoom.BondPointType = null;
+                existingRoom.BondAmount = null;
+            }
 
         }
         else
@@ -464,8 +474,8 @@ public class AuctionRoomService : IAuctionRoomService
                 Status = RoomStatusEnum.Active,
                 Visibility = RoomVisibilityEnum.Private,
                 CreatedAt = DateTime.UtcNow,
-                BondPointType = dto.BondPointType,
-                BondAmount = dto.BondAmount,
+                BondPointType = (dto.BondPointType is not null && dto.BondAmount is not null) ? dto.BondPointType : null,
+                BondAmount = (dto.BondPointType is not null && dto.BondAmount is not null) ? dto.BondAmount : null,
                 AuctionRoomProducts = dto.RoomProducts
                     .DistinctBy(p => p.ProductId)
                     .Select(p => new AuctionRoomProductModel
