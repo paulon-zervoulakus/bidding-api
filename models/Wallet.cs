@@ -1,15 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 
-public enum PointType
-{
-    Cash = 1,
-    Merit = 2,
-    Reward = 3
-}
-
+public enum PointType { Cash = 1, Merit = 2, Reward = 3 }
 public enum TopUpStatus { Pending = 1, Paid = 2, Expired = 3, Failed = 4 }
 public enum WithdrawalStatus { Pending = 1, Processing = 2, Completed = 3, Failed = 4, Cancelled = 5 }
-public enum ReservationHoldStatus { Held = 1, Released = 2, Forfeited = 3 }
+
 public static class WalletRatio
 {
     public const decimal MeritPerCashPoint = 10m;
@@ -21,9 +15,9 @@ public enum WalletTransactionType
     TopUp = 1,              // Xendit payment -> cash points (+)
     Withdrawal = 2,         // cash points -> payout (-)
     WithdrawalRefund = 3,   // failed payout returned (+)
-    ReservationHold = 4,    // reservation fee locked (-)
-    ReservationRelease = 5, // reservation returned (+)
-    ReservationForfeit = 6, // reservation consumed, not returned (no balance change, finalizes hold)
+    BidBond = 4,            // reservation fee locked (-)
+    BidBondRelease = 5,     // reservation returned (+)
+    BidBondForfeit = 6,     // reservation consumed, not returned (no balance change, finalizes hold)
     MeritEarned = 7,        // merit awarded (+)
     MeritExpired = 8,       // optional (-)
     Adjustment = 9          // admin correction (+/-)
@@ -37,7 +31,7 @@ public enum TransactionStatus { Pending = 1, Completed = 2, Failed = 3, Reversed
     RowVersion prevents two simultaneous requests from spending the same points.
     IsLocked lets you freeze it.
 */
-public class Wallet
+public class WalletModel
 {
     public Guid Id { get; set; }
     public int UserId { get; set; }                 // unique index
@@ -54,7 +48,7 @@ public class Wallet
     [Timestamp]
     public byte[] RowVersion { get; set; } = default!; // optimistic concurrency
 
-    public ICollection<WalletTransaction> Transactions { get; set; } = new List<WalletTransaction>();
+    public ICollection<WalletTransactionModel> Transactions { get; set; } = new List<WalletTransactionModel>();
 }
 /**
     WalletTransaction: the ledger.
@@ -63,11 +57,11 @@ public class Wallet
     If a user disputes their balance, you replay this table to prove it.
     IdempotencyKey makes sure the same Xendit webhook, delivered twice, only credits once.
     */
-public class WalletTransaction
+public class WalletTransactionModel
 {
     public Guid Id { get; set; }
     public Guid WalletId { get; set; }
-    public Wallet Wallet { get; set; } = default!;
+    public WalletModel Wallet { get; set; } = default!;
 
     public WalletTransactionType Type { get; set; }
     public PointType PointType { get; set; }
@@ -95,7 +89,7 @@ public class WalletTransaction
     Only when the webhook confirms payment do you mark it Paid and add the cash points through a WalletTransaction.
     It also covers payments that were never completed (Expired, Failed), which don't belong in the ledger.
     */
-public class WalletTopUp
+public class WalletTopUpModel
 {
     public Guid Id { get; set; }
     public Guid WalletId { get; set; }
@@ -119,7 +113,7 @@ public class WalletTopUp
     Points are deducted up front.
     If the payout fails, you add a WithdrawalRefund ledger row to return them.
     */
-public class WalletWithdrawal
+public class WalletWithdrawalModel
 {
     public Guid Id { get; set; }
     public Guid WalletId { get; set; }
@@ -141,18 +135,19 @@ public class WalletWithdrawal
     public DateTime CreatedAt { get; set; }
 }
 
+public enum BondHoldStatus { Held = 1, Released = 2, Forfeited = 3 }
 // Funds held for a bid reservation
-public class ReservationHold
+public class BidBondModel
 {
     public Guid Id { get; set; }
     public Guid WalletId { get; set; }
-    public Guid AuctionId { get; set; }              // or BidId, whichever you reserve against
+    public int AuctionId { get; set; }              // or BidId, whichever you reserve against
 
-    public decimal CashAmount { get; set; }
-    public decimal MeritAmount { get; set; }
-    public decimal MeritRate { get; set; }           // snapshot at hold time
+    public PointType PointType { get; set; }        // copied from the room at hold time
+    public decimal Amount { get; set; }
+    public decimal? MeritRate { get; set; }         // only when PointType == Merit
 
-    public ReservationHoldStatus Status { get; set; } // Held, Released, Forfeited
+    public BondHoldStatus Status { get; set; } // Held, Released, Forfeited
     public DateTime CreatedAt { get; set; }
     public DateTime? ResolvedAt { get; set; }
 }

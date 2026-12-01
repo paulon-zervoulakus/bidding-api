@@ -34,6 +34,8 @@ namespace biddingServer.Models
 
         public ICollection<AuctionRoomMemberModel>? Members { get; set; } = new List<AuctionRoomMemberModel>();
         public ICollection<AuctionRoomProductModel>? AuctionRoomProducts { get; set; } = new List<AuctionRoomProductModel>();
+        public PointType? BondPointType { get; set; }   // null = no bond, Cash, or Merit
+        public decimal? BondAmount { get; set; }        // in the units of BondPointType
 
     }
     public enum RoomVisibilityEnum

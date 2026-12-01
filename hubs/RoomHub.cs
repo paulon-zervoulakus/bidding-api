@@ -5,26 +5,30 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using SignalR.Hubs.Lobby;
 using biddingServer.Attributes;
+using biddingServer.services.wallet;
 
 namespace SignalR.Hubs.Room
 {
     [Authorize]
-    public class AuctionRoom: Hub
+    public class AuctionRoom : Hub
     {
         private readonly IHubContext<AuctionLobby> _hubContext;
         private readonly IHelperService _helperService;
         private readonly ConcurrentDictionary<string, RoomUsersDTO> _connections = new();
         private readonly IAuctionRoomService _auctionRoomService;
+        private readonly IWalletService _walletService;
         public AuctionRoom(
             ConcurrentDictionary<string, RoomUsersDTO> connections,
             IAuctionRoomService auctionRoomService,
             IHelperService helperService,
-            IHubContext<AuctionLobby> hubContext)
+            IHubContext<AuctionLobby> hubContext,
+            IWalletService walletService)
         {
             _connections = connections;
             _auctionRoomService = auctionRoomService;
             _helperService = helperService;
             _hubContext = hubContext;
+            _walletService = walletService;
         }
 
         public override async Task OnConnectedAsync()
@@ -81,7 +85,8 @@ namespace SignalR.Hubs.Room
             _connections.AddOrUpdate(
                     Context.ConnectionId,
                     connectedUser,
-                    (key, existing) => {
+                    (key, existing) =>
+                    {
                         existing.RoomId = room.RoomId;
                         existing.GroupName = room.GroupName;
                         return existing;
@@ -104,7 +109,7 @@ namespace SignalR.Hubs.Room
         {
             var roomGroup = _helperService.EncodeGroupName("room", room.RoomId, room.GroupName);
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, roomGroup);
-            if(_connections.TryRemove(Context.ConnectionId, out var removeConn))
+            if (_connections.TryRemove(Context.ConnectionId, out var removeConn))
             {
 
                 await Clients.Group(roomGroup).SendAsync("ReceiveRoomMessage",
@@ -123,20 +128,24 @@ namespace SignalR.Hubs.Room
         }
 
         [ValidateSignalRToken(Roles = HubRoles.Administrator | HubRoles.Seller | HubRoles.Member)]
+        // [ValidateRoomBond]
         public async Task SendProductBid(AuctionRoomProductBid dto)
         {
             // Find which groups this connection belongs to and broadcast
             if (_connections.TryGetValue(Context.ConnectionId, out var connectedUser))
             {
+                var ok = await _walletService.HasValidBondAsync(connectedUser.UserId ?? 0, connectedUser.RoomId ?? 0, dto.RoomProductId);
+                if (!ok) throw new HubException("Unauthorized: A bond fee is required to bid in this room.");
+
                 var (room, error) = await _auctionRoomService.ProductBidPush(dto.RoomProductId, connectedUser.RoomId ?? 0, connectedUser.UserId ?? 0, dto.Amount);
 
                 var roomGroup = _helperService.EncodeGroupName("room", connectedUser.RoomId ?? 0, connectedUser.GroupName ?? "");
                 var lobbyGroup = _helperService.EncodeGroupName("lobby", connectedUser.RoomId ?? 0, connectedUser.GroupName ?? "");
-                if( error is not null)
+                if (error is not null)
                 {
                     await Clients.Group(roomGroup).SendAsync("ReceiveRoomMessage", connectedUser.Fullname ?? "Unknown", error);
                 }
-                else if( room is null)
+                else if (room is null)
                 {
                     await Clients.Group(roomGroup).SendAsync("ReceiveRoomMessage", connectedUser.Fullname ?? "Unknown", "Unable to retrieve room update");
                 }
@@ -145,12 +154,12 @@ namespace SignalR.Hubs.Room
                     var roomProduct = room.RoomProducts?.FirstOrDefault(p => p.ProductId == dto.RoomProductId);
                     var res = new AuctionRoomBidResponseDTO
                     {
-                        Amount=dto.Amount,
-                        RoomId=room.Id,
-                        Bidder=connectedUser.Fullname ?? "Unknown",
-                        RoomProductId=dto.RoomProductId,
-                        Extended=roomProduct?.EndBidTimeExtended ?? false,
-                        EndBidTime=roomProduct?.EndBidTime
+                        Amount = dto.Amount,
+                        RoomId = room.Id,
+                        Bidder = connectedUser.Fullname ?? "Unknown",
+                        RoomProductId = dto.RoomProductId,
+                        Extended = roomProduct?.EndBidTimeExtended ?? false,
+                        EndBidTime = roomProduct?.EndBidTime
                     };
 
                     await Clients.Group(roomGroup).SendAsync("ReceiveAuctionBid", res);
