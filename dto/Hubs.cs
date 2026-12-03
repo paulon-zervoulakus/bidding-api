@@ -6,11 +6,12 @@ namespace biddingServer.dto.Hubs
     {
         public string? Email { get; set; }
         public string? Fullname { get; set; }
+        public string? UserName { get; set; }
         public string AvatarSrc { get; set; } = "";
-    }
-    public class RoomUsersDTO: ConnectedUsersDTO
-    {
         public int? UserId { get; set; }
+    }
+    public class RoomUsersDTO : ConnectedUsersDTO
+    {
         public int? RoomId { get; set; }
         public string? GroupName { get; set; } = null;
     }
@@ -18,8 +19,10 @@ namespace biddingServer.dto.Hubs
     {
         public int RoomId { get; set; }
         public string GroupName { get; set; } = "";
+        public int? HostId { get; set; }
+        public string? HostUserName { get; set; } = "";
     }
-    public class RoomIndexList: List<RoomIndex>;
+    public class RoomIndexList : List<RoomIndex>;
 
     public class RoomMessage
     {
@@ -32,7 +35,7 @@ namespace biddingServer.dto.Hubs
         public int RoomProductId { get; set; }
         public decimal Amount { get; set; } = 0;
     }
-    public class AuctionRoomBidResponseDTO: AuctionRoomProductBid
+    public class AuctionRoomBidResponseDTO : AuctionRoomProductBid
     {
         public int RoomId { get; set; }
         public string Bidder { get; set; } = "";

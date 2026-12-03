@@ -347,6 +347,8 @@ public class AuctionRoomService : IAuctionRoomService
                 Status = r.Status,
                 Visibility = r.Visibility,
                 CreatedAt = r.CreatedAt,
+                BondPointType = r.BondPointType,
+                BondAmount = r.BondAmount,
                 MemberCount = r.Members != null ? r.Members.Count : 0,
                 Members = r.Members == null ? null : r.Members.Select(rm => new AuctionRoomMemberResponseDTO
                 {
