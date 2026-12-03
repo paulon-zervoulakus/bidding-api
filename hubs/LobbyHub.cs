@@ -11,11 +11,11 @@ namespace SignalR.Hubs.Lobby
     public class AuctionLobby : Hub
     {
         private readonly IHelperService _helperService;
-        private readonly ConcurrentDictionary<string, RoomUsersDTO> _connections = new();
+        private readonly ConcurrentDictionary<string, RoomUsersDTO> _roomUserConnections = new();
         private static ConcurrentDictionary<string, HashSet<string>> _auctionLobbyGroup = new();
-        public AuctionLobby(ConcurrentDictionary<string, RoomUsersDTO> connections, IHelperService helperService)
+        public AuctionLobby(ConcurrentDictionary<string, RoomUsersDTO> roomUserConnections, IHelperService helperService)
         {
-            _connections = connections;
+            _roomUserConnections = roomUserConnections;
             _helperService = helperService;
         }
 
@@ -38,11 +38,11 @@ namespace SignalR.Hubs.Lobby
             if (connectedUser.Email != null)
             {
                 // Console.WriteLine("OnConnectedAsync: " + Context.ConnectionId);
-                _connections[Context.ConnectionId] = connectedUser;
+                _roomUserConnections[Context.ConnectionId] = connectedUser;
                 Console.WriteLine("BiddingHub : OnConnectedAsync : " + connectedUser.Fullname);
 
-                // var activeEmailList = _connections.Values.Distinct().ToList();
-                var activeUserList = _connections.Values
+                // var activeEmailList = _roomUserConnections.Values.Distinct().ToList();
+                var activeUserList = _roomUserConnections.Values
                     .GroupBy(user => user.Email)
                     .Select(group => group.First()) // Take the first user for each email
                     .ToList();
@@ -56,29 +56,29 @@ namespace SignalR.Hubs.Lobby
             var disconnectedId = Context.ConnectionId;
             // _auctionLobbyGroup.TryRemove(disconnectedId, out _);
 
-            var disconnectedUser = _connections[disconnectedId];
+            var disconnectedUser = _roomUserConnections[disconnectedId];
 
-            if (_connections.TryRemove(Context.ConnectionId, out _))
+            if (_roomUserConnections.TryRemove(Context.ConnectionId, out _))
             {
                 // update online users
                 Console.WriteLine("BiddingHub : OnDisconnectedAsync : " + disconnectedUser.Fullname);
 
-                // var activeEmailList = _connections.Values.Distinct().ToList();
+                // var activeEmailList = _roomUserConnections.Values.Distinct().ToList();
 
-                var activeUserList = _connections.Values
+                var activeUserList = _roomUserConnections.Values
                     .GroupBy(user => user.Email)
                     .Select(group => group.First()) // Take the first user for each email
                     .ToList();
 
                 await Clients.All.SendAsync("UpdateLobbyOnlineUsersList", activeUserList);
             }
-           await base.OnDisconnectedAsync(exception);
+            await base.OnDisconnectedAsync(exception);
         }
 
         [ValidateSignalRToken]
         public async Task RegisterLobbyAuctionRoomList(RoomIndexList rooms)
         {
-            foreach(var room in rooms)
+            foreach (var room in rooms)
             {
                 var roomGroup = _helperService.EncodeGroupName("lobby", room.RoomId, room.GroupName);
                 await Groups.AddToGroupAsync(Context.ConnectionId, roomGroup);
@@ -87,19 +87,20 @@ namespace SignalR.Hubs.Lobby
                 _auctionLobbyGroup.AddOrUpdate(
                     Context.ConnectionId,
                     new HashSet<string> { roomGroup },
-                    (key, existing) => {
+                    (key, existing) =>
+                    {
                         existing.Add(roomGroup);
                         return existing;
                     }
                 );
             }
 
-            // await Clients.Group(roomGroup).SendAsync("UserJoinedLobby", Context.ConnectionId, roomGroup, _connections[Context.ConnectionId]);
+            // await Clients.Group(roomGroup).SendAsync("UserJoinedLobby", Context.ConnectionId, roomGroup, _roomUserConnections[Context.ConnectionId]);
 
         }
         public async Task UnregisterLobbyAuctionRoomList(RoomIndexList rooms)
         {
-            foreach(var room in rooms)
+            foreach (var room in rooms)
             {
                 var roomGroup = _helperService.EncodeGroupName("lobby", room.RoomId, room.GroupName);
                 await Groups.RemoveFromGroupAsync(Context.ConnectionId, roomGroup);
@@ -112,12 +113,12 @@ namespace SignalR.Hubs.Lobby
                 }
             }
 
-            // await Clients.Group(roomGroup).SendAsync("UserLeftLobby", Context.ConnectionId, roomGroup, _connections[Context.ConnectionId]);
+            // await Clients.Group(roomGroup).SendAsync("UserLeftLobby", Context.ConnectionId, roomGroup, _roomUserConnections[Context.ConnectionId]);
         }
         [ValidateSignalRToken]
         public Task SendLobbyMessage(string message)
         {
-            var connectedUser = _connections[Context.ConnectionId];
+            var connectedUser = _roomUserConnections[Context.ConnectionId];
             // Use the userEmail to identify the sender
             return Clients.All.SendAsync("UpdateLobbyMessage", connectedUser.Fullname, message);
         }

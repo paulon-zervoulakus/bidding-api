@@ -15,6 +15,7 @@ using DotNetEnv;
 using SignalR.Hubs.Lobby;
 using SignalR.Hubs.Room;
 using Microsoft.AspNetCore.SignalR;
+using SignalR.Hubs.Account;
 
 Env.Load();
 
@@ -131,7 +132,9 @@ builder.Services.AddSingleton<IAuctionEngineScheduler>(sp => sp.GetRequiredServi
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AuctionEngineScheduler>());
 
 builder.Services.AddSingleton<ConcurrentDictionary<string, RoomUsersDTO>>();
-builder.Services.AddSingleton(new ConcurrentDictionary<string, ConnectedUsersDTO>());
+builder.Services.AddSingleton<ConcurrentDictionary<string, ConnectedUsersDTO>>();
+// builder.Services.AddSingleton(new ConcurrentDictionary<string, ConnectedUsersDTO>());
+builder.Services.AddSingleton<ConcurrentDictionary<string, HashSet<string>>>();
 builder.Services.AddSingleton<IHelperService, HelperService>();
 
 builder.Services.AddSingleton<ISignalRTokenValidator, SignalRTokenValidate>();
@@ -168,6 +171,7 @@ app.UseEndpoints(endpoints =>
     // Map hub routes
     _ = endpoints.MapHub<AuctionLobby>("/subastaHub/lobby");
     _ = endpoints.MapHub<AuctionRoom>("/subastaHub/room");
+    _ = endpoints.MapHub<AuctionAccount>("/subastaHub/account");
 });
 if (app.Environment.IsDevelopment())
 {
@@ -180,7 +184,7 @@ if (app.Environment.IsDevelopment())
 
 using (var scope = app.Services.CreateScope())
 {
-    string connString = $"Server={dbHost},{dbPort};Database={dbName};User Id={dbUserId};Password={dbPassword};TrustServerCertificate=True;";
+    string connString = $"Server={dbHost},{dbPort};Database={dbName};User Id={dbUserId};Password={dbPassword};Encrypt=True;TrustServerCertificate=True;";
     var optionsBuilder = new DbContextOptionsBuilder<ApplicationDbContext>();
     optionsBuilder.UseSqlServer(connString);
     using (var dbContext = new ApplicationDbContext(optionsBuilder.Options))

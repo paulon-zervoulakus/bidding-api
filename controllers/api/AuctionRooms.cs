@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.SignalR;
 using DTO.Response.AuctionRoom;
 using DTO.Request.AuctionRoom;
 using SignalR.Hubs.Lobby;
+using SignalR.Hubs.Room;
+using SignalR.Hubs.Account;
 
 namespace biddingServer.Controllers.api
 {
@@ -15,20 +17,27 @@ namespace biddingServer.Controllers.api
     {
         private readonly IAuctionEngineScheduler _auctionScheduler;
         private readonly IHelperService _helperService;
-        private readonly IHubContext<AuctionLobby> _hubContext;
+        private readonly IHubContext<AuctionLobby> _hubContextLobby;
+        private readonly IHubContext<AuctionRoom> _hubContextRoom;
+        private readonly IHubContext<AuctionAccount> _hubContextAccount;
         // private readonly ApplicationDbContext _context;
         private readonly IAuctionRoomService _auctionRoomService;
         public AuctionRooms(
-            IHubContext<AuctionLobby> hubContext,
+            IHubContext<AuctionLobby> hubContextLobby,
             IAuctionRoomService auctionRoomService,
             IHelperService helperService,
-            IAuctionEngineScheduler auctionScheduler)
+            IAuctionEngineScheduler auctionScheduler,
+            IHubContext<AuctionAccount> hubContextAccount,
+            IHubContext<AuctionRoom> hubContextRoom
+            )
         {
             // _context = context;
-            _hubContext = hubContext;
+            _hubContextLobby = hubContextLobby;
+            _hubContextRoom = hubContextRoom;
             _auctionRoomService = auctionRoomService;
             _helperService = helperService;
             _auctionScheduler = auctionScheduler;
+            _hubContextAccount = hubContextAccount;
         }
         [HttpGet("get-room/{roomId}")]
         [Authorize]
@@ -76,7 +85,7 @@ namespace biddingServer.Controllers.api
             return Ok(rooms);
         }
 
-        [HttpPost("unsubscribe")]
+        [HttpPatch("unsubscribe")]
         [Authorize]
         public async Task<ActionResult> UnsubscribeAuctionRoom(
             [FromBody] SubscribeAuctionRoomRequestDTO dto)
@@ -85,13 +94,19 @@ namespace biddingServer.Controllers.api
             var auctionRoom = await _auctionRoomService.LeaveRoomAsync(dto.RoomId, userId);
             if (auctionRoom != null)
             {
-                var roomGroup = _helperService.EncodeGroupName("lobby", auctionRoom.Value?.Id ?? 0, auctionRoom.Value?.GroupName ?? "");
-                await _hubContext.Clients.Group(roomGroup).SendAsync("UpdateLobbyAuctionRoomDetails", auctionRoom.Value);
+                var lobbyGroup = _helperService.EncodeGroupName("lobby", auctionRoom.Value?.Id ?? 0, auctionRoom.Value?.GroupName ?? "");
+                await _hubContextLobby.Clients.Group(lobbyGroup).SendAsync("UpdateLobbyAuctionRoomDetails", auctionRoom.Value);
+                var accountGroup = _helperService.EncodeAccountProfile("account", auctionRoom.Value?.HostId ?? 0, auctionRoom.Value?.HostUserName ?? "");
+                await _hubContextAccount.Clients.Group(accountGroup).SendAsync("UpdateAccountAuctionRoomDetails", auctionRoom.Value);
+
+                var roomGroup = _helperService.EncodeGroupName("room", auctionRoom.Value?.Id ?? 0, auctionRoom.Value?.GroupName ?? "");
+                await _hubContextRoom.Clients.Group(roomGroup).SendAsync("UpdateAuctionRoomDetails", auctionRoom.Value);
+
                 return Ok();
             }
             return BadRequest();
         }
-        [HttpPost("subscribe")]
+        [HttpPatch("subscribe")]
         [Authorize]
         public async Task<ActionResult> SubscribeAuctionRoom(
             [FromBody] SubscribeAuctionRoomRequestDTO dto)
@@ -100,8 +115,14 @@ namespace biddingServer.Controllers.api
             var auctionRoom = await _auctionRoomService.JoinRoomAsync(dto.RoomId, userId);
             if (auctionRoom != null)
             {
-                var roomGroup = _helperService.EncodeGroupName("lobby", auctionRoom.Value?.Id ?? 0, auctionRoom.Value?.GroupName ?? "");
-                await _hubContext.Clients.Group(roomGroup).SendAsync("UpdateLobbyAuctionRoomDetails", auctionRoom.Value);
+                var lobbyGroup = _helperService.EncodeGroupName("lobby", auctionRoom.Value?.Id ?? 0, auctionRoom.Value?.GroupName ?? "");
+                await _hubContextLobby.Clients.Group(lobbyGroup).SendAsync("UpdateLobbyAuctionRoomDetails", auctionRoom.Value);
+                var accountGroup = _helperService.EncodeAccountProfile("account", auctionRoom.Value?.HostId ?? 0, auctionRoom.Value?.HostUserName ?? "");
+                await _hubContextAccount.Clients.Group(accountGroup).SendAsync("UpdateAccountAuctionRoomDetails", auctionRoom.Value);
+
+                var roomGroup = _helperService.EncodeGroupName("room", auctionRoom.Value?.Id ?? 0, auctionRoom.Value?.GroupName ?? "");
+                await _hubContextRoom.Clients.Group(roomGroup).SendAsync("UpdateAuctionRoomDetails", auctionRoom.Value);
+
                 return Ok();
             }
             return BadRequest();
@@ -123,12 +144,9 @@ namespace biddingServer.Controllers.api
             }
 
             var room = await _auctionRoomService.SaveAuctionRoom(dto, userId);
-            if (room == null) return StatusCode(StatusCodes.Status422UnprocessableEntity, "Something went wrong!");
-
-            foreach (var link in room.Value?.RoomProducts!)
-                _auctionScheduler.Schedule(link.Id ?? 0, link.EndBidTime);
-
-            if (room.Value != null)
+            if (room == null)
+                return StatusCode(StatusCodes.Status422UnprocessableEntity, "Something went wrong!");
+            else if (room.Value != null && room.Value.RoomProducts?.Count() > 0)
             {
                 var toRemove = room.Value.RoomProducts
                     .Where(rm => !dto.RoomProducts.Any(d => d.ProductId == rm.ProductId))
@@ -136,6 +154,9 @@ namespace biddingServer.Controllers.api
 
                 foreach (var removed in toRemove)
                     _auctionScheduler.Cancel(removed.ProductId);
+
+                foreach (var link in room.Value?.RoomProducts!)
+                    _auctionScheduler.Schedule(link.Id ?? 0, link.EndBidTime);
             }
             else
             {
@@ -145,7 +166,7 @@ namespace biddingServer.Controllers.api
             }
             var roomGroup = _helperService.EncodeGroupName("lobby", room.Value?.Id ?? 0, room.Value?.GroupName ?? "");
 
-            await _hubContext.Clients.Group(roomGroup).SendAsync("UpdateLobbyAuctionRoomDetails", room.Value);
+            await _hubContextLobby.Clients.Group(roomGroup).SendAsync("UpdateLobbyAuctionRoomDetails", room.Value);
 
             return Ok(room.Value);
         }
