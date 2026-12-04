@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Mvc;
 using DTO.Request.AuctionRoom;
 using DTO.Response.Account;
 using Microsoft.AspNetCore.SignalR;
+using biddingServer.services.wallet;
+using DTO.Response.Wallet;
 public interface IAuctionRoomService
 {
     Task<List<AuctionRoomResponseDTO>> ManageAuctionRoomsAsync(int userId);
@@ -20,17 +22,23 @@ public interface IAuctionRoomService
     Task<(AuctionRoomResponseDTO?, string?)> ProductBidPush(int productId, int roomId, int userId, decimal amount);
     Task<AuctionRoomResponseDTO> GetAuctionRoomByIdAsync(int roomId);
 
+    Task<BidBondResponseDTO> DepositBondAsync(int roomId, int userId, decimal amount, PointType pointType);
+    Task<BidBondResponseDTO> WithdrawBondAsync(int roomId, int userId);
+    Task<BondStatusResponseDTO> GetBondStatusAsync(int roomId, int userId);
+
 }
 public class AuctionRoomService : IAuctionRoomService
 {
     private readonly ApplicationDbContext _context;
     private readonly IAuctionEngineScheduler _scheduler;
+    private readonly IWalletService _walletService;
     private readonly int _antiSnipeWindowSeconds;
     private readonly int _antiSnipeExtensionSeconds;
-    public AuctionRoomService(ApplicationDbContext context, IAuctionEngineScheduler scheduler, IConfiguration configuration)
+    public AuctionRoomService(ApplicationDbContext context, IAuctionEngineScheduler scheduler, IWalletService walletService, IConfiguration configuration)
     {
         _context = context;
         _scheduler = scheduler;
+        _walletService = walletService;
         _antiSnipeWindowSeconds = configuration.GetValue("Auction:AntiSnipeWindowSeconds", 15);
         _antiSnipeExtensionSeconds = configuration.GetValue("Auction:AntiSnipeExtensionSeconds", 20);
     }
@@ -560,6 +568,14 @@ public class AuctionRoomService : IAuctionRoomService
 
         room.Status = RoomStatusEnum.Closed;
         room.ClosedAt = DateTime.UtcNow;
+
+        // Auto-refund all held bonds when the room closes
+        var heldBonds = await _context.BidBonds
+            .Where(b => b.AuctionId == roomId && b.Status == BondHoldStatus.Held)
+            .ToListAsync();
+        foreach (var bond in heldBonds)
+            await _walletService.ReleaseReservationAsync(bond.Id);
+
         await _context.SaveChangesAsync();
         return new NoContentResult();
     }
@@ -706,5 +722,145 @@ public class AuctionRoomService : IAuctionRoomService
 
         return (room != null) ? (room, null) : (null, "Someting went wrong");
 
+    }
+    public async Task<BidBondResponseDTO> DepositBondAsync(int roomId, int userId, decimal amount, PointType pointType)
+    {
+        var room = await _context.AuctionRooms
+            .Include(r => r.AuctionRoomProducts)
+            .FirstOrDefaultAsync(r => r.Id == roomId);
+        if (room == null) throw new InvalidOperationException("Room not found.");
+        if (room.Status != RoomStatusEnum.Active) throw new InvalidOperationException("Room is not open for bonding.");
+
+        var isMember = await _context.AuctionRoomMembers
+            .AsNoTracking()
+            .AnyAsync(m => m.AuctionRoomId == roomId && m.UserId == userId);
+        if (!isMember) throw new InvalidOperationException("You are not a member of this room.");
+
+        var requiredAmount = room.AuctionRoomProducts != null
+            ? room.AuctionRoomProducts.Max(p => p.LastBidPrice)
+            : 0m;
+        if (amount < requiredAmount) throw new InvalidOperationException($"Bond must be at least ₱{requiredAmount:N2}.");
+
+        var wallet = await _walletService.GetOrCreateAsync(userId);
+
+        var existing = await _context.BidBonds
+            .Where(b => b.AuctionId == roomId && b.Status == BondHoldStatus.Held && b.WalletId == wallet.Id)
+            .FirstOrDefaultAsync();
+        if (existing != null) throw new InvalidOperationException("You already have an active bond in this room.");
+
+        var feeCashPoints = pointType == PointType.Cash ? amount : WalletRatio.MeritToCash(amount);
+        if (feeCashPoints <= 0) throw new InvalidOperationException("Invalid bond amount.");
+
+        var hold = await _walletService.HoldReservationAsync(wallet.Id, roomId, feeCashPoints);
+        hold.PointType = pointType;
+        await _context.SaveChangesAsync();
+
+        return new BidBondResponseDTO
+        {
+            Id = hold.Id,
+            Amount = hold.Amount,
+            PointType = hold.PointType,
+            Status = hold.Status.ToString(),
+            CreatedAt = hold.CreatedAt
+        };
+    }
+    public async Task<BidBondResponseDTO> WithdrawBondAsync(int roomId, int userId)
+    {
+        var room = await _context.AuctionRooms
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == roomId);
+        if (room == null) throw new InvalidOperationException("Room not found.");
+        if (room.Status != RoomStatusEnum.Active) throw new InvalidOperationException("Room is not open for bonding.");
+
+        var wallet = await _walletService.GetOrCreateAsync(userId);
+
+        var hold = await _context.BidBonds
+            .Where(b => b.AuctionId == roomId && b.Status == BondHoldStatus.Held && b.WalletId == wallet.Id)
+            .FirstOrDefaultAsync();
+        if (hold == null) throw new InvalidOperationException("No active bond found to withdraw.");
+
+        await _walletService.ReleaseReservationAsync(hold.Id);
+
+        return new BidBondResponseDTO
+        {
+            Id = hold.Id,
+            Amount = hold.Amount,
+            PointType = hold.PointType,
+            Status = hold.Status.ToString(),
+            CreatedAt = hold.CreatedAt
+        };
+    }
+    /**
+     * Returns the bond status for a user in a specific auction room.
+     * @param roomId The ID of the auction room.
+     * @param userId The ID of the user.
+     * @returns A BondStatusResponseDTO containing bond status information.
+     */
+    public async Task<BondStatusResponseDTO> GetBondStatusAsync(int roomId, int userId)
+    {
+        try
+        {
+            var wallet = await _walletService.GetOrCreateAsync(userId);
+            var myWallet = new WalletResponseDTO
+            {
+                Id = wallet.Id,
+                UserId = wallet.UserId,
+                CashPoints = wallet.CashPoints,
+                MeritPoints = wallet.MeritPoints,
+                MeritRatio = WalletRatio.MeritPerCashPoint,
+                IsLocked = wallet.IsLocked,
+                Currency = wallet.Currency,
+                CreatedAt = wallet.CreatedAt,
+                UpdatedAt = wallet.UpdatedAt,
+
+            };
+            var room = await _context.AuctionRooms
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Id == roomId);
+            if (room == null) return new BondStatusResponseDTO { HasBond = false, RequiredAmount = 0, Wallet = myWallet };
+
+            var requiredAmount = room.BondAmount ?? 0; // Default to 0 if BondAmount is null
+
+
+            var bond = await _context.BidBonds
+                .Where(b => b.AuctionId == roomId && b.Status == BondHoldStatus.Held && b.WalletId == wallet.Id)
+                .Select(b => new BidBondResponseDTO
+                {
+                    Id = b.Id,
+                    Amount = b.Amount,
+                    PointType = b.PointType,
+                    Status = b.Status.ToString(),
+                    CreatedAt = b.CreatedAt
+                })
+                .FirstOrDefaultAsync();
+
+            if (bond == null)
+            {
+                return new BondStatusResponseDTO
+                {
+                    HasBond = false,
+                    RequiredAmount = requiredAmount,
+                    RequiredType = room.BondPointType,
+                    Wallet = myWallet
+                };
+            }
+
+            return new BondStatusResponseDTO
+            {
+                HasBond = true,
+                BondId = bond.Id,
+                Amount = bond.Amount,
+                PointType = bond.PointType,
+                Status = bond.Status,
+                RequiredAmount = requiredAmount,
+                RequiredType = room.BondPointType,
+                Wallet = myWallet
+            };
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+            return new BondStatusResponseDTO { HasBond = false, RequiredAmount = 0 };
+        }
     }
 }

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using biddingServer.services.wallet;
 using SignalR.Hubs.Room;
 
 public interface IAuctionEngineScheduler
@@ -88,6 +89,7 @@ public class AuctionEngineScheduler : IHostedService, IAuctionEngineScheduler
     {
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var walletService = scope.ServiceProvider.GetRequiredService<IWalletService>();
         var now = DateTime.UtcNow;
 
         // Claim it: only one caller can flip NotifiedAt from null, so it is sent once
@@ -118,8 +120,59 @@ public class AuctionEngineScheduler : IHostedService, IAuctionEngineScheduler
         // to the winner
         // TODO: Notification receiver
         if (item.CurrentHighBidderID is int winnerId)
+        {
             await _hubRoom.Clients.User(winnerId.ToString())
                 .SendAsync("Notification", $"You won \"{title}\" for ₱{item.LastBidPrice:N2}!", ct);
+
+            // Bond settlement on auction end
+            if (item.AuctionRoom?.BondPointType is not null)
+            {
+                var trackedProduct = await db.AuctionRoomProducts
+                    .Include(p => p.AuctionRoom)
+                    .FirstAsync(p => p.Id == roomProductId, ct);
+
+                var roomId = trackedProduct.AuctionRoom!.Id;
+                var winnerWallet = await db.Wallets
+                    .FirstOrDefaultAsync(w => w.UserId == winnerId, ct);
+
+                if (winnerWallet is not null)
+                {
+                    var bond = await db.BidBonds
+                        .Where(b => b.AuctionId == roomId && b.Status == BondHoldStatus.Held && b.WalletId == winnerWallet.Id)
+                        .FirstOrDefaultAsync(ct);
+
+                    if (bond is not null)
+                    {
+                        var lastBidPrice = item.LastBidPrice;
+                        var bondAmount = bond.Amount;
+
+                        trackedProduct.WinnerUserId = winnerId;
+                        trackedProduct.WinnerBidAmount = lastBidPrice;
+                        trackedProduct.BondApplied = Math.Min(bondAmount, lastBidPrice);
+                        trackedProduct.UnsettledBalance = bondAmount < lastBidPrice ? lastBidPrice - bondAmount : 0;
+                        trackedProduct.IsSettled = bondAmount >= lastBidPrice;
+                        trackedProduct.SettledAt = now;
+
+                        bond.Status = BondHoldStatus.Forfeited;
+                        bond.ResolvedAt = now;
+
+                        if (bondAmount > lastBidPrice)
+                        {
+                            await walletService.ApplyAsync(
+                                winnerWallet,
+                                WalletTransactionType.BidBondRelease,
+                                PointType.Cash,
+                                bondAmount - lastBidPrice,
+                                $"bondrelease:{bond.Id}",
+                                "Reservation", bond.Id,
+                                $"Bond release for product {trackedProduct.Id}");
+                        }
+
+                        await db.SaveChangesAsync(ct);
+                    }
+                }
+            }
+        }
 
         // to the owner
         // TODO: Notification

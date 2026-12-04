@@ -38,6 +38,16 @@ namespace DTO.Request.AuctionRoom
         public int AuctionRoomId { get; set; }
     }
 
+    public class DepositBondRequestDTO
+    {
+        [Required]
+        [Range(0.01, double.MaxValue)]
+        public decimal Amount { get; set; }
+
+        [Required]
+        public PointType PointType { get; set; }
+    }
+
     public class AuctionRoomProductRequestDTO
     {
         [Required]

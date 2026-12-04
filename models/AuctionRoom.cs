@@ -95,6 +95,12 @@ namespace biddingServer.Models
         public int? AuctionRoomId { get; set; }
         public AuctionRoomModel? AuctionRoom { get; set; }
         public DateTime? NotifiedAt { get; set; }
+        public int? WinnerUserId { get; set; }
+        public decimal? WinnerBidAmount { get; set; }
+        public decimal? BondApplied { get; set; }
+        public decimal? UnsettledBalance { get; set; }
+        public bool IsSettled { get; set; }
+        public DateTime? SettledAt { get; set; }
         public ICollection<AuctionRoomProductTransactionModel>? BidHistory { get; set; } = new List<AuctionRoomProductTransactionModel>();
     }
     public class AuctionRoomProductTransactionModel

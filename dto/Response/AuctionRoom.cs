@@ -1,6 +1,7 @@
 using biddingServer.Models;
 using DTO.Response.Account;
 using DTO.Response.Product;
+using DTO.Response.Wallet;
 using Humanizer;
 using ImageMagick;
 
@@ -56,5 +57,26 @@ namespace DTO.Response.AuctionRoom
         public int AuctionRoomProductId { get; set; }
         public BasicInfoDTO? CurrentBidder { get; set; } = new BasicInfoDTO();
 
+    }
+
+    public class BidBondResponseDTO
+    {
+        public Guid Id { get; set; }
+        public decimal Amount { get; set; }
+        public PointType PointType { get; set; }
+        public string Status { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; }
+    }
+
+    public class BondStatusResponseDTO
+    {
+        public bool HasBond { get; set; }
+        public Guid? BondId { get; set; }
+        public decimal? Amount { get; set; }
+        public PointType? PointType { get; set; }
+        public string? Status { get; set; }
+        public decimal RequiredAmount { get; set; }
+        public PointType? RequiredType { get; set; }
+        public WalletResponseDTO? Wallet { get; set; } = new WalletResponseDTO();
     }
 }
