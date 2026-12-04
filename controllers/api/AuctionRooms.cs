@@ -267,5 +267,52 @@ namespace biddingServer.Controllers.api
 
             return Ok("Room closed.");
         }
+
+        [HttpPost("{roomId}/bond/deposit")]
+        [Authorize]
+        public async Task<ActionResult<BidBondResponseDTO>> DepositBond(int roomId, [FromBody] DepositBondRequestDTO dto)
+        {
+            var userId = _helperService.GetCurrentUserId();
+            if (userId == 0) return Unauthorized();
+
+            try
+            {
+                var bond = await _auctionRoomService.DepositBondAsync(roomId, userId, dto.Amount, dto.PointType);
+                return Ok(bond);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+        }
+
+        [HttpPost("{roomId}/bond/withdraw")]
+        [Authorize]
+        public async Task<ActionResult<BidBondResponseDTO>> WithdrawBond(int roomId)
+        {
+            var userId = _helperService.GetCurrentUserId();
+            if (userId == 0) return Unauthorized();
+
+            try
+            {
+                var bond = await _auctionRoomService.WithdrawBondAsync(roomId, userId);
+                return Ok(bond);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+        }
+
+        [HttpGet("{roomId}/bond/status")]
+        [Authorize]
+        public async Task<ActionResult<BondStatusResponseDTO>> GetBondStatus(int roomId)
+        {
+            var userId = _helperService.GetCurrentUserId();
+            if (userId == 0) return Unauthorized();
+
+            var status = await _auctionRoomService.GetBondStatusAsync(roomId, userId);
+            return Ok(status);
+        }
     }
 }

@@ -91,5 +91,11 @@ public class ApplicationDbContext : DbContext
             "CK_AuctionRoom_Bond",
             "(BondPointType IS NULL AND BondAmount IS NULL) OR (BondPointType IS NOT NULL AND BondAmount > 0)"));
         modelBuilder.Entity<AuctionRoomModel>().Property(x => x.BondAmount).HasColumnType("decimal(18,2)");
+        modelBuilder.Entity<AuctionRoomProductModel>()
+            .Property(p => p.WinnerBidAmount).HasColumnType("decimal(10,2)");
+        modelBuilder.Entity<AuctionRoomProductModel>()
+            .Property(p => p.BondApplied).HasColumnType("decimal(10,2)");
+        modelBuilder.Entity<AuctionRoomProductModel>()
+            .Property(p => p.UnsettledBalance).HasColumnType("decimal(10,2)");
     }
 }
